@@ -1,0 +1,286 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Role {
+  ADMIN
+  FAMILY
+}
+
+enum StudentStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+}
+
+enum EnrollmentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ChargeKind {
+  ENROLLMENT
+  TUITION
+}
+
+enum Direction {
+  INCOME
+  EXPENSE
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique @db.VarChar(254)
+  passwordHash String
+  role         Role
+  family       Family?
+  sessions     Session[]
+  recoveryCodes RecoveryCode[]
+}
+
+model RecoveryCode {
+  tokenHash String   @id
+  userId    String
+  expiresAt DateTime
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  subjectId  String
+  reason     String   @db.Text
+  details    Json
+  createdAt  DateTime @default(now())
+
+  @@index([subjectId, createdAt])
+  @@index([createdAt])
+}
+
+model Session {
+  tokenHash String   @id
+  expiresAt DateTime
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+}
+
+model Family {
+  id       String    @id @default(cuid())
+  name     String
+  cpf      String    @unique
+  phone    String
+  address  String    @default("") @db.VarChar(240)
+  userId   String    @unique
+  user     User      @relation(fields: [userId], references: [id])
+  students Student[]
+}
+
+model ClassGroup {
+  id          String         @id @default(cuid())
+  name        String         @unique
+  minAge      Int
+  maxAge      Int
+  capacity    Int
+  room        String
+  description String         @db.Text
+  lessons     Lesson[]
+  students    Student[]
+  attendance  Attendance[]
+  enrollments Enrollment[]
+}
+
+model Lesson {
+  id       String     @id @default(cuid())
+  groupId  String
+  weekday  Int
+  startsAt String
+  endsAt   String
+  group    ClassGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, weekday, startsAt])
+}
+
+model Student {
+  id          String          @id @default(cuid())
+  name        String
+  birthDate   DateTime        @db.Date
+  experience  String          @default("")
+  healthNotes String          @default("") @db.VarChar(1000)
+  status      StudentStatus   @default(PENDING)
+  familyId    String
+  family      Family          @relation(fields: [familyId], references: [id])
+  groupId     String
+  group       ClassGroup      @relation(fields: [groupId], references: [id])
+  enrollments Enrollment[]
+  attendance  AttendanceMark[]
+  evaluations Evaluation[]
+  photos      Photo[]
+  charges     Charge[]
+
+  @@index([familyId])
+  @@index([groupId, status])
+}
+
+model Enrollment {
+  id          String           @id @default(cuid())
+  number      Int              @unique @default(autoincrement())
+  createdAt   DateTime         @default(now())
+  reservedUntil DateTime       @db.Date
+  status      EnrollmentStatus @default(PENDING)
+  studentId   String
+  student     Student          @relation(fields: [studentId], references: [id])
+  groupId     String
+  group       ClassGroup       @relation(fields: [groupId], references: [id])
+  schoolYear  Int
+  endedOn     DateTime?        @db.Date
+  endReason   String?          @db.Text
+  contract    Contract?
+  charges     Charge[]
+
+  @@index([studentId, schoolYear])
+  @@index([groupId, status])
+}
+
+model Contract {
+  id           String     @id @default(cuid())
+  enrollmentId String     @unique
+  enrollment   Enrollment @relation(fields: [enrollmentId], references: [id])
+  body         String     @db.LongText
+  signedBy     String
+  signedAt     DateTime   @default(now())
+  digest       String
+}
+
+model Attendance {
+  id      String           @id @default(cuid())
+  groupId String
+  group   ClassGroup       @relation(fields: [groupId], references: [id])
+  date    DateTime         @db.Date
+  marks   AttendanceMark[]
+
+  @@unique([groupId, date])
+}
+
+model AttendanceMark {
+  attendanceId String
+  studentId    String
+  present      Boolean
+  attendance   Attendance @relation(fields: [attendanceId], references: [id], onDelete: Cascade)
+  student      Student    @relation(fields: [studentId], references: [id])
+
+  @@id([attendanceId, studentId])
+}
+
+model Evaluation {
+  id          String  @id @default(cuid())
+  studentId   String
+  student     Student @relation(fields: [studentId], references: [id])
+  year        Int
+  term        Int
+  technique   Int
+  posture     Int
+  musicality  Int
+  expression  Int
+  discipline  Int
+  comment     String  @db.Text
+
+  @@unique([studentId, year, term])
+}
+
+model Notice {
+  id        String   @id @default(cuid())
+  title     String
+  body      String   @db.Text
+  createdAt DateTime @default(now())
+}
+
+model Photo {
+  id       String    @id @default(cuid())
+  date     DateTime  @db.Date
+  caption  String    @db.Text
+  mimeType String
+  content  Bytes     @db.LongBlob
+  students Student[]
+}
+
+model Charge {
+  id               String     @id @default(cuid())
+  studentId        String
+  student          Student    @relation(fields: [studentId], references: [id])
+  enrollmentId     String
+  enrollment       Enrollment @relation(fields: [enrollmentId], references: [id])
+  kind             ChargeKind
+  dueDate          DateTime   @db.Date
+  amount           Int
+  discount         Int        @default(0)
+  finePercent      Int        @default(0)
+  interestPercent  Int        @default(0)
+  cancelledAt      DateTime?
+  payment          ChargePayment?
+
+  @@unique([enrollmentId, kind, dueDate])
+  @@index([studentId, dueDate])
+}
+
+model ChargePayment {
+  chargeId   String   @id
+  charge     Charge   @relation(fields: [chargeId], references: [id])
+  amount     Int
+  date       DateTime @db.Date
+  method     String
+  accountId  String
+  account    Account  @relation(fields: [accountId], references: [id])
+}
+
+model Account {
+  id             String          @id @default(cuid())
+  name           String          @unique
+  openingBalance Int             @default(0)
+  entries        LedgerEntry[]
+  payments       ChargePayment[]
+}
+
+model LedgerEntry {
+  id          String    @id @default(cuid())
+  direction   Direction
+  description String
+  category    String
+  amount      Int
+  competence  DateTime @db.Date
+  dueDate     DateTime @db.Date
+  settledAt   DateTime? @db.Date
+  accountId   String?
+  account     Account?  @relation(fields: [accountId], references: [id])
+
+  @@index([dueDate])
+}
+
+model SchoolSettings {
+  id                Int     @id @default(1)
+  year              Int
+  enrollmentOpen    Boolean @default(true)
+  enrollmentFee     Int
+  tuition           Int
+  discount          Int
+  dueDay            Int
+  finePercent       Int
+  interestPercent   Int
+  firstMonth        Int
+  lastMonth         Int
+  paymentDirections String  @db.Text
+  contractTerms     String  @db.LongText
+}

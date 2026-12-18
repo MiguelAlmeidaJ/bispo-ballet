@@ -1,0 +1,10 @@
+node_modules/
+.next/
+*.dump
+*.mysql-backup.sql
+dist/
+*.tsbuildinfo
+next-env.d.ts
+apps/api/src/generated/
+.env*
+!.env.example

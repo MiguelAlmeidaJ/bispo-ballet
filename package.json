@@ -1,0 +1,26 @@
+{
+  "name": "bispo-ballet",
+  "private": true,
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"npm run dev -w @bispo/api\" \"npm run dev -w @bispo/web\"",
+    "build": "npm run build --workspaces",
+    "lint": "npm run lint --workspaces",
+    "test:operations": "npm run build -w @bispo/api && node --test tests/operations.test.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d --wait",
+    "db:migrate": "npm run db:migrate -w @bispo/api",
+    "db:import-postgres": "node ops/import-postgres.mjs",
+    "db:backup": "node ops/backup.mjs",
+    "db:seed": "npm run db:seed -w @bispo/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "mariadb": "^3.4.0",
+    "pg": "^8.16.3",
+    "prettier": "^3.7.4"
+  }
+}
